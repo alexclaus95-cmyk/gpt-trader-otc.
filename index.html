@@ -1,0 +1,70 @@
+\
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827"><title>GPT Trader OTC</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--muted:#91a0b8;--line:#28344c;--green:#32c477;--red:#f06464;--yellow:#eabf55}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#111a2d,#080d18);color:#f3f6fc;font:15px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;padding:env(safe-area-inset-top) 14px calc(22px + env(safe-area-inset-bottom))}
+main{max-width:760px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;padding:20px 2px}.brand{font-weight:800;letter-spacing:.08em}.sub{color:var(--muted);font-size:12px;margin-top:4px}.pill{border:1px solid #3b4964;border-radius:20px;padding:6px 10px;color:var(--yellow);font-size:11px;font-weight:700}
+.card{background:rgba(21,29,49,.95);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 10px 28px #0003}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.price{font-size:32px;font-weight:750;letter-spacing:-.04em;margin:10px 0 2px}.muted{color:var(--muted)}.small{font-size:12px}.status{font-size:12px;color:var(--yellow)}.signal{font-size:30px;font-weight:850;margin:7px 0}.wait{color:var(--yellow)}.buy{color:var(--green)}.sell{color:var(--red)}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}.metric{background:#0d1527;border:1px solid var(--line);padding:11px;border-radius:12px}.metric b{display:block;font-size:18px;margin-top:5px}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}button,select{background:#202c45;color:#fff;border:1px solid #3b4964;border-radius:10px;padding:10px 12px;font:inherit}button:active{transform:scale(.98)}button.primary{background:#245d49;border-color:#347e62}canvas{width:100%;height:190px;display:block;margin-top:12px}.foot{font-size:11px;color:var(--muted);line-height:1.5;padding:8px 3px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#68758a;margin-right:6px}.dot.on{background:var(--green);box-shadow:0 0 10px var(--green)}
+@media(max-width:420px){.metrics{grid-template-columns:repeat(2,1fr)}.price{font-size:29px}}
+</style></head>
+<body><main>
+<header class="top"><div><div class="brand">GPT TRADER <span style="color:#65d5a0">OTC</span></div><div class="sub">Semnale tehnice · Pocket Option OTC · EUR/USD</div></div><span class="pill">DEMO / SIGNALS</span></header>
+<section class="card">
+ <div class="row"><b>EUR/USD OTC</b><span class="status"><i class="dot" id="dot"></i><span id="feed">FEED NECONFIGURAT</span></span></div>
+ <div class="price" id="price">—</div><div class="muted small" id="updated">Așteaptă conectarea sursei de date</div>
+ <canvas id="chart" width="700" height="220"></canvas>
+ <div class="controls"><button id="m1" class="primary">Grafic M1</button><button id="m5">Grafic M5</button><button id="refresh">Reîncarcă datele</button></div>
+</section>
+<section class="card">
+ <div class="row"><b>Semnal GPT Trader</b><span class="pill" id="timeframe">M1</span></div>
+ <div class="signal wait" id="signal">NO TRADE</div>
+ <div class="muted" id="reason">Conectează feed-ul pentru a calcula indicatorii.</div>
+ <div class="metrics">
+  <div class="metric"><span class="muted small">RSI (9)</span><b id="rsi">—</b></div>
+  <div class="metric"><span class="muted small">MACD (12,26,9)</span><b id="macd">—</b></div>
+  <div class="metric"><span class="muted small">Bollinger (20,2)</span><b id="bb">—</b></div>
+ </div>
+ <p class="foot">Semnalul este calculat automat din indicatori; nu este o predicție sigură și nu execută tranzacții. Așteaptă închiderea lumânării pentru confirmare.</p>
+</section>
+<section class="card">
+ <div class="row"><b>Conexiune date</b><span class="muted small">Read-only</span></div>
+ <p class="muted small">Serverul trebuie configurat cu cheia OTCFeed. Cheia rămâne pe server, niciodată în iPhone/browser.</p>
+ <div class="row"><span class="muted small">Sursă</span><b>OTCFeed · independent</b></div>
+ <div class="row" style="margin-top:8px"><span class="muted small">Instrument</span><b>po.EURUSD_otc</b></div>
+</section>
+<footer class="foot">Prototip GPT Trader OTC. Pocket Option nu oferă un API public oficial; feed-ul terț trebuie verificat pentru acuratețe, latență și disponibilitate. Nu introduce datele de autentificare Pocket Option.</footer>
+</main>
+<script>
+let tf="1m", candles=[], sourceEvent=null;
+const $=id=>document.getElementById(id);
+function fmt(v){return Number.isFinite(v)?v.toFixed(5):"—"}
+function sma(a,n){return a.length<n?null:a.slice(-n).reduce((x,y)=>x+y,0)/n}
+function emaSeries(a,n){if(a.length<n)return [];let k=2/(n+1),e=a.slice(0,n).reduce((x,y)=>x+y,0)/n,out=Array(n-1).fill(null);out.push(e);for(let i=n;i<a.length;i++){e=a[i]*k+e*(1-k);out.push(e)}return out}
+function rsi(a,n=9){if(a.length<n+1)return null;let g=0,l=0;for(let i=a.length-n;i<a.length;i++){let d=a[i]-a[i-1];if(d>0)g+=d;else l-=d}if(l===0)return 100;return 100-100/(1+(g/n)/(l/n))}
+function macd(a){let e12=emaSeries(a,12),e26=emaSeries(a,26),m=a.map((_,i)=>e12[i]!=null&&e26[i]!=null?e12[i]-e26[i]:null);let valid=m.filter(x=>x!=null);if(valid.length<9)return null;let sig=emaSeries(valid,9);return {line:valid.at(-1),signal:sig.at(-1),hist:valid.at(-1)-sig.at(-1)}}
+function analyze(){
+ const c=candles.map(x=>Number(x.close)).filter(Number.isFinite), last=c.at(-1); if(!last)return;
+ $("price").textContent=fmt(last);$("updated").textContent="Ultima lumânare: "+new Date(Number(candles.at(-1).time)*1000).toLocaleString("ro-RO");
+ const rv=rsi(c), mm=macd(c), mid=sma(c,20);let sd=null,upper=null,lower=null;
+ if(c.length>=20){let z=c.slice(-20),v=z.reduce((s,x)=>s+(x-mid)**2,0)/20;sd=Math.sqrt(v);upper=mid+2*sd;lower=mid-2*sd}
+ $("rsi").textContent=rv==null?"—":rv.toFixed(1);
+ $("macd").textContent=mm==null?"—":(mm.hist>=0?"Bullish ":"Bearish ")+mm.hist.toExponential(2);
+ $("bb").textContent=mid==null?"—":fmt(mid);
+ let up=rv!=null&&mm&&last>mid&&mm.hist>0&&mm.line>mm.signal&&rv>50&&rv<70;
+ let dn=rv!=null&&mm&&last<mid&&mm.hist<0&&mm.line<mm.signal&&rv<50&&rv>30;
+ let s=up?"BUY":dn?"SELL":"NO TRADE",el=$("signal");el.textContent=s;el.className="signal "+(up?"buy":dn?"sell":"wait");
+ $("reason").textContent=up?"Confluență bullish: preț peste media Bollinger, MACD pozitiv și RSI peste 50.":dn?"Confluență bearish: preț sub media Bollinger, MACD negativ și RSI sub 50.":"Indicatorii nu sunt suficient de aliniați. Nu forța intrarea.";
+ draw();
+}
+function draw(){let cv=$("chart"),ctx=cv.getContext("2d"),w=cv.width,h=cv.height;ctx.clearRect(0,0,w,h);ctx.strokeStyle="#26344d";for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke()}let a=candles.slice(-65);if(a.length<2)return;let vals=a.map(x=>Number(x.close)),lo=Math.min(...vals),hi=Math.max(...vals),pad=(hi-lo)*.15||.0001;ctx.strokeStyle="#5ed39a";ctx.lineWidth=2;ctx.beginPath();vals.forEach((v,i)=>{let x=i*w/(vals.length-1),y=h-((v-(lo-pad))/(hi-lo+2*pad))*h;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
+async function load(){try{$("feed").textContent="SE CONECTEAZĂ";let r=await fetch("/api/candles?tf="+tf+"&limit=250");if(!r.ok)throw Error((await r.json()).error||"API error");let j=await r.json();candles=j.candles||[];if(!candles.length)throw Error("Nu au fost returnate lumânări");$("dot").classList.add("on");$("feed").textContent="CONECTAT";$("timeframe").textContent=tf.toUpperCase();analyze();connectStream()}catch(e){$("feed").textContent="NECONFIGURAT / EROARE";$("dot").classList.remove("on");$("reason").textContent=e.message+" · Configurează cheia API pe server."}}
+function connectStream(){if(sourceEvent)sourceEvent.close();sourceEvent=new EventSource("/api/stream");sourceEvent.onmessage=e=>{try{let d=JSON.parse(e.data);if(d.time&&d.close){let i=candles.findIndex(x=>Number(x.time)===Number(d.time));if(i>=0)candles[i]=d;else candles.push(d);candles=candles.slice(-500);analyze();$("feed").textContent="LIVE STREAM"}}catch{}};sourceEvent.onerror=()=>{$("feed").textContent="RECONectare";$("dot").classList.remove("on")}}
+$("m1").onclick=()=>{tf="1m";load()};$("m5").onclick=()=>{tf="5m";load()};$("refresh").onclick=load;
+fetch("/api/status").then(r=>r.json()).then(s=>{if(s.configured)load();else $("reason").textContent="Serverul nu are încă OTCFEED_API_KEY. Prototipul este gata, dar feed-ul live nu este conectat."}).catch(()=>{$("reason").textContent="Pornește serverul Node pentru a conecta feed-ul."});
+</script></body></html>
